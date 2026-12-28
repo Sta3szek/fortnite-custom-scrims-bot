@@ -13,34 +13,22 @@ A Discord bot built with `discord.py` for managing Fortnite custom matches (Relo
 ### 1. Install Python
 1. Download Python 3 from [python.org/downloads](https://www.python.org/downloads/).
 2. Run the installer and check **"Add python.exe to PATH"** on the first screen before clicking **Install Now**.
-3. Verify the installation in a terminal / PowerShell:
-   ```bash
-   python --version
-   (On Windows, if python is not recognized, try py --version.)
+3. Verify the installation in a terminal / PowerShell by running: `python --version` *(On Windows, if `python` is not recognized, try `py --version`.)*
 
-2. Get the Project Files
-Download or clone this repository into a folder on your computer.
+### 2. Get the Project Files
+1. Download or clone this repository into a folder on your computer.
+2. Open a terminal / PowerShell inside that folder.
 
-Open a terminal / PowerShell inside that folder.
+### 3. Install Dependencies
+Run: `pip install -r requirements.txt` (or `pip install discord.py`)
 
-3. Install Dependencies
-Bash
-pip install -r requirements.txt
-Or:
+## Discord & Bot Setup
+1. Create a role named **`Verified`** (exact capitalization) and place the bot's role **above** `Verified` in the server role list.
+2. Grant the bot **Manage Channels**, **Manage Roles**, and **Manage Messages** permissions.
+3. Open `bot.py` and replace `"YOUR_DISCORD_TOKEN"` at the bottom with your bot token (or use an environment variable). **Never push your real token to GitHub.**
 
-Bash
-pip install discord.py
-Discord & Bot Setup
-Create a role named Verified (exact capitalization) and place the bot's role above Verified in the server role list.
+## Run the Bot
+Run: `python bot.py` *(Or `py bot.py` on Windows if needed.)*
 
-Grant the bot Manage Channels, Manage Roles, and Manage Messages permissions.
-
-Open bot.py and replace "YOUR_DISCORD_TOKEN" at the bottom with your bot token (or use an environment variable). Never push your real token to GitHub.
-
-Run the Bot
-Bash
-python bot.py
-(Or py bot.py on Windows if needed.)
-
-AI Assistance Note
-This project was created and refined with AI assistance (Gemini) for code structure, discord.py components, and documentation.
+## AI Assistance Note
+This project was created and refined with AI assistance (Gemini) for code structure, `discord.py` components, and documentation.
