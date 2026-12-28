@@ -32,3 +32,16 @@ Run: `python bot.py` *(Or `py bot.py` on Windows if needed.)*
 
 ## AI Assistance Note
 This project was created and refined with AI assistance (Gemini) for code structure, `discord.py` components, and documentation.
+## Discord Developer Portal Setup
+
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**.
+2. Open the **Bot** tab on the left menu and copy your **Bot Token** (keep it secret and never commit it to GitHub).
+3. Go to **OAuth2** -> **URL Generator**:
+   - Under **Scopes**, select `bot` and `applications.commands`.
+   - Under **Bot Permissions**, select:
+     - `Manage Channels` (for ticket channels)
+     - `Manage Roles` (for assigning the `Verified` role)
+     - `Manage Messages` (for `/clear` and message cleanup)
+     - `Send Messages`, `Embed Links`, and `Read Message History`
+4. Copy the generated URL, open it in your browser, and invite the bot to your Discord server.
+5. Paste your token into `bot.py` (or load it from an environment variable) and run `python bot.py`.
