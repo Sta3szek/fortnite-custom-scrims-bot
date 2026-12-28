@@ -1,5 +1,3 @@
-# fortnite-custom-scrims-bot
-Discord bot for Fortnite Reload and Battle Royale custom scrims, category tickets, server rules, and math verification.
 # Fortnite Custom Scrims Bot
 
 A Discord bot built with `discord.py` for managing Fortnite custom matches (Reload & Battle Royale), category-based support tickets, server rules, and math verification.
@@ -18,6 +16,16 @@ A Discord bot built with `discord.py` for managing Fortnite custom matches (Relo
 3. Verify the installation in a terminal / PowerShell:
    ```bash
    python --version
+   (On Windows, if python is not recognized, try py --version.)
+
+2. Get the Project Files
+Download or clone this repository into a folder on your computer.
+
+Open a terminal / PowerShell inside that folder.
+
+3. Install Dependencies
+Bash
+pip install -r requirements.txt
 Or:
 
 Bash
