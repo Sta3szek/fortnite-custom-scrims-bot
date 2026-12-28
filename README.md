@@ -18,3 +18,21 @@ A Discord bot built with `discord.py` for managing Fortnite custom matches (Relo
 3. Verify the installation in a terminal / PowerShell:
    ```bash
    python --version
+Or:
+
+Bash
+pip install discord.py
+Discord & Bot Setup
+Create a role named Verified (exact capitalization) and place the bot's role above Verified in the server role list.
+
+Grant the bot Manage Channels, Manage Roles, and Manage Messages permissions.
+
+Open bot.py and replace "YOUR_DISCORD_TOKEN" at the bottom with your bot token (or use an environment variable). Never push your real token to GitHub.
+
+Run the Bot
+Bash
+python bot.py
+(Or py bot.py on Windows if needed.)
+
+AI Assistance Note
+This project was created and refined with AI assistance (Gemini) for code structure, discord.py components, and documentation.
