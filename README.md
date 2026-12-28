@@ -9,6 +9,7 @@ Run: `python bot.py` *(Or `py bot.py` on Windows if needed.)*
 ## AI Assistance Note
 
 This project was created and refined with AI assistance (Gemini) for code structure, `discord.py` components, and documentation.
+I did 40% of it—I’m just starting out with programming :] AI did the rest.
 
 ## Features
 - **Custom Match Announcements** (`/solo_reload`, `/duo_reload`, `/trio_reload`, `/squad_reload`, `/solo_br`, `/duo_br`, `/squad_br`) with a `Join Match` button, live player counter, DM code delivery, minimum 4-character code check, optional `ping` autocomplete (`@everyone`, `@here`, or server roles), and mode-specific rules.
