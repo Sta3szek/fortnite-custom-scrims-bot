@@ -8,7 +8,7 @@ A Discord bot built with `discord.py` for managing Fortnite custom matches (Relo
 - **Custom Match Announcements** (`/solo_reload`, `/duo_reload`, `/trio_reload`, `/squad_reload`, `/solo_br`, `/duo_br`, `/squad_br`) with a `Join Match` button, live player counter, DM code delivery, and mode-specific rules.
 - **Category Ticket System** (`/ticket_panel`) with a dropdown menu (`Report a Griefer`, `Discord Help`, `Fortnite Help`) and a persistent close button.
 - **Math Verification** (`/verify_panel`) using a modal popup that assigns the `Verified` role automatically.
-- **Server Rules & Utilities** (`/zasady`, `/ping`, `/clear`).
+- **Server Rules & Utilities** (`/rules`, `/ping`, `/clear`).
 
 ## Installation (From Scratch - Without Python)
 
