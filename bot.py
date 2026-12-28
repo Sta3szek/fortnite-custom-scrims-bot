@@ -1,5 +1,6 @@
 import asyncio
 import random
+import re
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -10,24 +11,29 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 # --- CHANNEL ID CONFIGURATION ---
 # Replace 0 with your actual #scrim_rules channel ID (e.g. 123456789012345678)
 SCRIM_RULES_CHANNEL_ID = 0
+MIN_CODE_LENGTH = 4
 
-# --- SHORTENED RULES CONSTANTS ---
+# --- RULES CONSTANTS ---
 RELOAD_RULES = (
-    "**Scrims**\n"
-    "• No fighting until reboots are disabled.\n\n"
-    "**Supply Drops**\n"
-    "• Box below or on the drop to claim loot.\n"
-    "• Never box above someone to steal loot (ban)."
+    "**Scrim Rules**\n"
+    "• Do not fight until reboots are disabled.\n"
+    "• Play safely and respect zone rotations without griefing.\n\n"
+    "**Supply Package Rules**\n"
+    "• Whoever boxes up below or on the supply drop receives the loot.\n"
+    "• Boxing up above a boxed player to steal loot is strictly forbidden and results in a ban."
 )
 
 BR_RULES = (
-    "**Scrims**\n"
-    "• Fighting allowed under **90** players.\n"
-    "• Under 90 players: no fighting until Storm Surge warning (or 5th zone if no warning).\n\n"
-    "**Bosses & Statues**\n"
-    "• First shot on the boss claims the loot; first box on the statue claims the mythic.\n\n"
-    "**Care Packages**\n"
-    "• Box below or on the package for loot; no boxing above others to steal (ban)."
+    "**Scrim Rules**\n"
+    "• You may fight until the player count drops **under 90 players**.\n"
+    "• Once under 90 players, **no fighting** is allowed until a Storm Surge warning appears.\n"
+    "• If no Surge warning appears, fighting resumes when the **5th zone** opens.\n\n"
+    "**Boss & Statue Rules**\n"
+    "• Whoever shoots the boss first claims the loot.\n"
+    "• Whoever boxes up the statue first gets the mythic.\n\n"
+    "**Care Package Rules**\n"
+    "• Whoever boxes up below or on the care package receives the loot.\n"
+    "• Boxing up above another boxed player to steal loot is forbidden and results in a ban."
 )
 
 
@@ -35,6 +41,73 @@ def get_scrim_rules_channel_mention() -> str:
     if SCRIM_RULES_CHANNEL_ID:
         return f"<#{SCRIM_RULES_CHANNEL_ID}>"
     return "**#scrim_rules** *(set `SCRIM_RULES_CHANNEL_ID` in `bot.py`)*"
+
+
+async def validate_scrim_code(interaction: discord.Interaction, code: str) -> str | None:
+    cleaned_code = code.strip()
+    if len(cleaned_code) < MIN_CODE_LENGTH:
+        await interaction.response.send_message(
+            f"❌ Custom match code must be at least **{MIN_CODE_LENGTH} characters** long (letters, numbers, or symbols).",
+            ephemeral=True
+        )
+        return None
+    return cleaned_code
+
+
+def resolve_ping_target(guild: discord.Guild | None, ping: str | None) -> tuple[str | None, discord.AllowedMentions]:
+    if not ping or not ping.strip():
+        return None, discord.AllowedMentions.none()
+
+    raw = ping.strip()
+    lower = raw.lower()
+
+    if lower in ("everyone", "@everyone"):
+        return "@everyone", discord.AllowedMentions(everyone=True)
+
+    if lower in ("here", "@here"):
+        return "@here", discord.AllowedMentions(everyone=True)
+
+    if guild is not None:
+        role_id: int | None = None
+        mention_match = re.fullmatch(r"<@&(\d+)>", raw)
+        if mention_match:
+            role_id = int(mention_match.group(1))
+        elif raw.isdigit():
+            role_id = int(raw)
+
+        role = guild.get_role(role_id) if role_id is not None else None
+        if role is None:
+            role_name = raw.lstrip("@")
+            role = discord.utils.find(lambda r: r.name.lower() == role_name.lower(), guild.roles)
+
+        if role is not None and role != guild.default_role:
+            return role.mention, discord.AllowedMentions(roles=[role])
+
+    return raw, discord.AllowedMentions.none()
+
+
+async def ping_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    choices: list[app_commands.Choice[str]] = [
+        app_commands.Choice(name="@everyone", value="@everyone"),
+        app_commands.Choice(name="@here", value="@here"),
+    ]
+
+    if interaction.guild:
+        bot_member = interaction.guild.me
+        for role in reversed(interaction.guild.roles):
+            if role.is_default() or role.managed:
+                continue
+            if bot_member and role >= bot_member.top_role:
+                continue
+            choices.append(app_commands.Choice(name=f"@{role.name}", value=role.mention))
+
+    typed = current.strip().lower().lstrip("@")
+    if typed:
+        filtered = [c for c in choices if typed in c.name.lower().lstrip("@")]
+    else:
+        filtered = choices
+
+    return filtered[:25]
 
 
 # --- SCRIM VIEW (JOIN BUTTON WITH PLAYER COUNTER) ---
@@ -56,8 +129,8 @@ class ScrimView(discord.ui.View):
             first_click = False
 
         try:
-            await user.send(f"🎮 **Custom Match Code:** `{self.code}`")
-            msg_text = "📩 Sent the custom match code to your DMs!"
+            await user.send(f"🎮 **Custom Game Code:** `{self.code}`")
+            msg_text = "📩 Sent the custom match code to your Direct Messages!"
         except discord.Forbidden:
             msg_text = "❌ Please enable Direct Messages on this server to receive the code."
 
@@ -74,12 +147,12 @@ class CloseTicketView(discord.ui.View):
 
     @discord.ui.button(label="🔒 Close Ticket", style=discord.ButtonStyle.danger, custom_id="persistent_close_ticket_button")
     async def close_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("🗑️ Closing ticket channel in **5 seconds**...")
+        await interaction.response.send_message("🗑️ This ticket channel will be deleted in **5 seconds**...")
         await asyncio.sleep(5)
         try:
             await interaction.channel.delete()
         except discord.Forbidden:
-            await interaction.followup.send("❌ Missing **Manage Channels** permission.", ephemeral=True)
+            await interaction.followup.send("❌ Bot does not have permission to delete channels!", ephemeral=True)
         except Exception as e:
             print(f"Error deleting ticket channel: {e}", flush=True)
 
@@ -90,25 +163,25 @@ class TicketSelect(discord.ui.Select):
         options = [
             discord.SelectOption(
                 label="Report a Griefer",
-                description="Report rule-breakers or griefers with clip/ID",
+                description="Report players breaking rules or ruining matches",
                 emoji="🚨",
                 value="griefer"
             ),
             discord.SelectOption(
                 label="Discord Help",
-                description="Roles, verification & server issues",
+                description="Server, roles & verification support",
                 emoji="💬",
                 value="discord_help"
             ),
             discord.SelectOption(
                 label="Fortnite Help",
-                description="Custom matches, codes & gameplay help",
+                description="Custom match codes & gameplay assistance",
                 emoji="🎮",
                 value="fortnite_help"
             ),
         ]
         super().__init__(
-            placeholder="Choose a support category...",
+            placeholder="Select a ticket category...",
             min_values=1,
             max_values=1,
             options=options,
@@ -121,20 +194,20 @@ class TicketSelect(discord.ui.Select):
         category_info = {
             "griefer": (
                 "report",
-                "🚨 Griefer Report",
-                "Share the player's **Epic Name**, which rule was broken, and **video evidence**.",
+                "🚨 Report a Griefer",
+                "Please provide the player's **Epic Name**, a short description of the rule broken, and **video evidence/clip**.",
                 discord.Color.from_rgb(235, 64, 52)
             ),
             "discord_help": (
                 "discord-help",
-                "💬 Discord Support",
-                "Describe your issue with roles, verification, or server settings.",
+                "💬 Discord Help",
+                "Please describe your issue regarding the server, roles, or verification. Staff will assist you shortly!",
                 discord.Color.from_rgb(52, 152, 219)
             ),
             "fortnite_help": (
                 "fortnite-help",
-                "🎮 Fortnite Support",
-                "Describe your custom match or gameplay question. Staff will reply soon.",
+                "🎮 Fortnite Help",
+                "Please describe your issue regarding custom matches or gameplay. Staff will assist you shortly!",
                 discord.Color.from_rgb(46, 204, 113)
             ),
         }
@@ -151,20 +224,20 @@ class TicketSelect(discord.ui.Select):
             ticket_channel = await guild.create_text_channel(
                 name=f"{prefix}-{user.name}",
                 overwrites=overwrites,
-                reason=f"Ticket ({title}) opened by {user.name}"
+                reason=f"New ticket ({title}) by {user.name}"
             )
             embed = discord.Embed(
                 title=f"{title} • {user.display_name}",
                 description=desc,
                 color=color
             )
-            await ticket_channel.send(content=f"{user.mention}", embed=embed, view=CloseTicketView())
-            await interaction.followup.send(f"✅ Ticket opened: {ticket_channel.mention}", ephemeral=True)
+            await ticket_channel.send(content=f"Welcome {user.mention}!", embed=embed, view=CloseTicketView())
+            await interaction.followup.send(f"✅ Created your ticket: {ticket_channel.mention}", ephemeral=True)
         except discord.Forbidden:
-            await interaction.followup.send("❌ Bot needs **Manage Channels** permission to create tickets.", ephemeral=True)
+            await interaction.followup.send("❌ Bot does not have permission to manage channels (*Manage Channels*)!", ephemeral=True)
         except Exception as e:
             print(f"Error creating ticket: {e}", flush=True)
-            await interaction.followup.send("❌ Could not create the ticket.", ephemeral=True)
+            await interaction.followup.send("❌ An error occurred while creating the ticket.", ephemeral=True)
 
 
 class TicketView(discord.ui.View):
@@ -179,8 +252,8 @@ class VerifyModal(discord.ui.Modal):
         super().__init__(title="Server Verification")
         self.answer = num1 + num2
         self.user_input = discord.ui.TextInput(
-            label=f"Solve: {num1} + {num2} = ?",
-            placeholder="Type the answer...",
+            label=f"What is {num1} + {num2}?",
+            placeholder="Enter the number here...",
             required=True,
             max_length=5
         )
@@ -193,22 +266,22 @@ class VerifyModal(discord.ui.Modal):
                 try:
                     await interaction.user.add_roles(role)
                     await interaction.response.send_message(
-                        "✅ Verified! You now have the **Verified** role.",
+                        "✅ Correct! You have been verified and given the **Verified** role.",
                         ephemeral=True
                     )
                 except discord.Forbidden:
                     await interaction.response.send_message(
-                        "✅ Correct! Check bot role hierarchy to assign **Verified**.",
+                        "✅ Correct answer, but I don't have permission to assign the **Verified** role (check role hierarchy).",
                         ephemeral=True
                     )
             else:
                 await interaction.response.send_message(
-                    "✅ Correct! Create a **Verified** role on the server for automatic assignment.",
+                    "✅ Correct answer! (Create a role named **Verified** on this server so I can assign it automatically.)",
                     ephemeral=True
                 )
         else:
             await interaction.response.send_message(
-                "❌ Wrong answer. Click **Verify** and try again.",
+                "❌ Incorrect answer. Please click the verify button and try again!",
                 ephemeral=True
             )
 
@@ -236,33 +309,53 @@ async def on_ready():
 
 
 # --- HELPER FUNCTION FOR SCRIM EMBEDS ---
-async def create_scrim_embed(interaction: discord.Interaction, title: str, game_mode: str, party_size: str, kod: str, mode_type: str):
+async def create_scrim_embed(
+    interaction: discord.Interaction,
+    title: str,
+    game_mode: str,
+    party_size: str,
+    code: str,
+    mode_type: str,
+    ping: str | None = None,
+):
+    valid_code = await validate_scrim_code(interaction, code)
+    if valid_code is None:
+        return
+
     rules_channel_link = get_scrim_rules_channel_mention()
+    ping_text, allowed_mentions = resolve_ping_target(interaction.guild, ping)
 
     embed = discord.Embed(
         title=f"⚡ {title}",
         description=(
-            "Custom lobby is live! Click **✋ Join Match** below to get the code via DM.\n"
-            f"📖 Full rules: {rules_channel_link}"
+            "A new custom match has been opened!\n"
+            "**Click ✋ Join Match below to receive the custom code in your DMs.**\n\n"
+            f"📖 Full rules & channel: {rules_channel_link}\n"
+            "Make sure your party has the exact allowed number of players."
         ),
         color=discord.Color.from_rgb(255, 165, 0)
     )
-    embed.add_field(name="Mode", value=f"`{game_mode}`", inline=True)
-    embed.add_field(name="Party Limit", value=f"`{party_size}`", inline=True)
-    embed.add_field(name="Platforms", value="All Platforms", inline=True)
+    embed.add_field(name="Game Mode", value=f"`{game_mode}`", inline=True)
+    embed.add_field(name="Max Party Size", value=f"`{party_size}`", inline=True)
+    embed.add_field(name="Allowed Platforms", value="PC / Windows, PlayStation, Xbox, Mobile, Nintendo Switch", inline=False)
 
     if mode_type == "reload":
-        embed.add_field(name="🔄 Reload Rules", value=RELOAD_RULES, inline=False)
+        embed.add_field(name="🔄 Reload Scrim Rules", value=RELOAD_RULES, inline=False)
     else:
-        embed.add_field(name="🏆 Battle Royale Rules", value=BR_RULES, inline=False)
+        embed.add_field(name="🏆 Battle Royale Scrim Rules", value=BR_RULES, inline=False)
 
     embed.set_footer(
-        text=f"Hosted by {interaction.user.display_name} • Expires in 2m",
+        text=f"Host: {interaction.user.display_name} • Auto-deletes in 2 minutes",
         icon_url=interaction.user.display_avatar.url
     )
 
-    view = ScrimView(code=kod)
-    await interaction.response.send_message(content="@everyone", embed=embed, view=view)
+    view = ScrimView(code=valid_code)
+    await interaction.response.send_message(
+        content=ping_text,
+        embed=embed,
+        view=view,
+        allowed_mentions=allowed_mentions,
+    )
     msg = await interaction.original_response()
     await asyncio.sleep(120)
     try:
@@ -273,69 +366,105 @@ async def create_scrim_embed(interaction: discord.Interaction, title: str, game_
 
 # --- RELOAD SCRIM COMMANDS ---
 @bot.tree.command(name="solo_reload", description="Creates a Solo Reload custom match announcement.")
-async def solo_reload(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Solo Reload Scrim", "Solo Reload", "1", code, "reload")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def solo_reload(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Solo Reload Scrim", "Solo Reload", "1", code, "reload", ping)
 
 
 @bot.tree.command(name="duo_reload", description="Creates a Duo Reload custom match announcement.")
-async def duo_reload(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Duo Reload Scrim", "Duo Reload", "2", code, "reload")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def duo_reload(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Duo Reload Scrim", "Duo Reload", "2", code, "reload", ping)
 
 
 @bot.tree.command(name="trio_reload", description="Creates a Trio Reload custom match announcement.")
-async def trio_reload(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Trio Reload Scrim", "Trio Reload", "3", code, "reload")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def trio_reload(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Trio Reload Scrim", "Trio Reload", "3", code, "reload", ping)
 
 
 @bot.tree.command(name="squad_reload", description="Creates a Squad Reload custom match announcement.")
-async def squad_reload(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Squad Reload Scrim", "Squad Reload", "4", code, "reload")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def squad_reload(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Squad Reload Scrim", "Squad Reload", "4", code, "reload", ping)
 
 
 # --- BATTLE ROYALE SCRIM COMMANDS ---
 @bot.tree.command(name="solo_br", description="Creates a Solo Battle Royale custom match announcement.")
-async def solo_br(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Solo Battle Royale Scrim", "Solo BR", "1", code, "br")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def solo_br(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Solo Battle Royale Scrim", "Solo BR", "1", code, "br", ping)
 
 
 @bot.tree.command(name="duo_br", description="Creates a Duo Battle Royale custom match announcement.")
-async def duo_br(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Duo Battle Royale Scrim", "Duo BR", "2", code, "br")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def duo_br(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Duo Battle Royale Scrim", "Duo BR", "2", code, "br", ping)
 
 
 @bot.tree.command(name="squad_br", description="Creates a Squad Battle Royale custom match announcement.")
-async def squad_br(interaction: discord.Interaction, code: str):
-    await create_scrim_embed(interaction, "Squad Battle Royale Scrim", "Squad BR", "4", code, "br")
+@app_commands.describe(
+    code="Custom match code (minimum 4 characters)",
+    ping="What to ping (@everyone, @here, or a role)",
+)
+@app_commands.autocomplete(ping=ping_autocomplete)
+async def squad_br(interaction: discord.Interaction, code: str, ping: str | None = None):
+    await create_scrim_embed(interaction, "Squad Battle Royale Scrim", "Squad BR", "4", code, "br", ping)
 
 
 # --- RULES, SUPPORT, VERIFICATION & ADMIN COMMANDS ---
-@bot.tree.command(name="scrim_rules", description="Shows scrim rules and a quick link to #scrim_rules.")
+@bot.tree.command(name="scrim_rules", description="Displays scrim rules and a one-click link to #scrim_rules.")
 async def scrim_rules(interaction: discord.Interaction):
     rules_channel_link = get_scrim_rules_channel_mention()
 
     embed = discord.Embed(
-        title="⚔️ Scrim Rules Overview",
+        title="⚔️ Scrim Rules",
         description=(
-            f"Jump straight to the full rules channel: {rules_channel_link}\n"
-            "Breaking scrim rules can result in a timeout or ban."
+            f"Click here to open the channel directly: {rules_channel_link}\n"
+            "Read the mode-specific rules below before joining any custom match."
         ),
         color=discord.Color.from_rgb(255, 165, 0)
     )
-    embed.add_field(name="🔄 Reload", value=RELOAD_RULES, inline=False)
-    embed.add_field(name="🏆 Battle Royale", value=BR_RULES, inline=False)
-    embed.set_footer(text=f"Channel link: {rules_channel_link}")
+    embed.add_field(name="🔄 Reload Mode Rules", value=RELOAD_RULES, inline=False)
+    embed.add_field(name="🏆 Battle Royale Mode Rules", value=BR_RULES, inline=False)
+    embed.set_footer(text=f"Rules channel: {rules_channel_link}")
     await interaction.response.send_message(embed=embed)
 
 
 @bot.tree.command(name="ticket_panel", description="Sends the Help & Support Center panel with category selection.")
 async def ticket_panel(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🎫 Support Center",
+        title="🎫 Help & Support Center",
         description=(
-            "Pick a category below to open a private ticket:\n"
-            "• 🚨 **Report a Griefer** – Report rule-breakers\n"
-            "• 💬 **Discord Help** – Roles & verification\n"
-            "• 🎮 **Fortnite Help** – Custom matches & gameplay"
+            "Need help or want to report a player?\n"
+            "Select the appropriate category from the menu below to open a private ticket:\n\n"
+            "🚨 **Report a Griefer** – Report players ruining matches\n"
+            "💬 **Discord Help** – Server, roles & verification support\n"
+            "🎮 **Fortnite Help** – Custom match & gameplay assistance"
         ),
         color=discord.Color.from_rgb(52, 152, 219)
     )
@@ -346,8 +475,10 @@ async def ticket_panel(interaction: discord.Interaction):
 @app_commands.checks.has_permissions(manage_roles=True)
 async def verify_panel(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🛡️ Server Verification",
-        description="Click **✅ Verify** and solve a quick math question to unlock the server.",
+        title="✅ Server Verification",
+        description=(
+            "Click the **Verify** button below and solve a quick math problem to prove you're human and gain access to the server."
+        ),
         color=discord.Color.from_rgb(46, 204, 113)
     )
     await interaction.response.send_message(embed=embed, view=VerifyView())
@@ -356,22 +487,34 @@ async def verify_panel(interaction: discord.Interaction):
 @bot.tree.command(name="rules", description="Displays official server rules.")
 async def rules(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📜 Server Rules",
+        title="📜 SERVER RULES",
         color=discord.Color.gold()
     )
     embed.add_field(
-        name="1. Conduct",
-        value="• Be respectful; no hate speech, harassment, or NSFW.\n• Keep chat clean and on-topic.",
+        name="1. Behavior & Respect",
+        value=(
+            "• Respect all community members. Toxicity, harassment, and hate speech will not be tolerated.\n"
+            "• No NSFW, racist, threatening, or violence-promoting content.\n"
+            "• Keep language civil and avoid excessive profanity."
+        ),
         inline=False
     )
     embed.add_field(
-        name="2. Chat & Promo",
-        value="• No spam or ping abuse.\n• No unauthorized server, YouTube, or Twitch ads.",
+        name="2. Chat & Text Channels",
+        value=(
+            "• Use each channel according to its topic and rules.\n"
+            "• No spamming, flooding, or unnecessary `@everyone` / `@here` pings.\n"
+            "• Advertising other servers, YouTube, or Twitch channels without staff approval is prohibited."
+        ),
         inline=False
     )
     embed.add_field(
-        name="3. Custom Matches",
-        value="• Follow mode rules and zone timing.\n• No cheating, teaming, or loot stealing.",
+        name="3. Games & Custom Matches",
+        value=(
+            "• Follow all custom match rules (including zone/surge rules and loot rules).\n"
+            "• No loot stealing, grief baiting, unauthorized teaming, or third-party cheats.\n"
+            "• Rule violations can result in a timeout or permanent ban."
+        ),
         inline=False
     )
     await interaction.response.send_message(embed=embed)
@@ -380,7 +523,7 @@ async def rules(interaction: discord.Interaction):
 @bot.tree.command(name="ping", description="Checks the bot's latency and connection status.")
 async def ping(interaction: discord.Interaction):
     latency = round(bot.latency * 1000)
-    await interaction.response.send_message(f"🏓 **Pong!** `{latency}ms`", ephemeral=True)
+    await interaction.response.send_message(f"🏓 **Pong!** Latency: **{latency}ms**", ephemeral=True)
 
 
 @bot.tree.command(name="clear", description="Deletes a specified number of messages from the channel.")
