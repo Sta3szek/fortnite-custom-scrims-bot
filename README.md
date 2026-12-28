@@ -45,3 +45,13 @@ This project was created and refined with AI assistance (Gemini) for code struct
      - `Send Messages`, `Embed Links`, and `Read Message History`
 4. Copy the generated URL, open it in your browser, and invite the bot to your Discord server.
 5. Paste your token into `bot.py` (or load it from an environment variable) and run `python bot.py`.
+## Scrim Rules Channel Setup (`/scrim_rules`)
+
+To make the one-click `#scrim_rules` channel link work in `/scrim_rules` and scrim embeds:
+
+1. In Discord, enable **Developer Mode** (*User Settings* -> *Advanced* -> *Developer Mode*).
+2. Right-click your **`#scrim_rules`** text channel and select **Copy Channel ID**.
+3. Open `bot.py` and replace `0` in `SCRIM_RULES_CHANNEL_ID` with your copied ID:
+
+```python
+SCRIM_RULES_CHANNEL_ID = 123456789012345678
